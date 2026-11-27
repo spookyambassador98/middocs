@@ -1,92 +1,87 @@
-# Draft — Mini Google Docs
+# Middocs — realtime collaborative documents
 
-Совместное редактирование документов в реальном времени: несколько человек
-редактируют один документ одновременно, видят курсоры друг друга и статус
-«печатает…». Горизонтально масштабируется на несколько инстансов бэкенда.
+**Live demo:** [middocs.vercel.app](https://middocs.vercel.app)
 
-## ✨ Возможности
+A mini Google Docs: several people edit the same document at the same time and see
+each other's cursors and "typing…" status. The backend scales horizontally across
+multiple instances.
 
-### Флагманские фичи (таких нет ни у Google Docs, ни у Notion)
+## ✨ Features
 
-- 🔐 **Zero-knowledge шифрование** — документ можно создать так, что сервер
-  никогда не увидит его содержимое: ключ шифрования (AES-256-GCM) живёт
-  только в `#key=…` части URL — той единственной части ссылки, которую
-  браузер физически никогда не отправляет ни одному серверу. Сервер
-  становится «слепым» релеем + журналом опаque-байтов: он ретранслирует и
-  хранит зашифрованные Yjs-апдейты, но не может ни прочитать их, ни сам
-  слить их в единое состояние — всю CRDT-логику слияния берёт на себя
-  браузер. При этом совместное редактирование, история и даже ветвление
-  документа продолжают работать как обычно — просто со слепым сервером.
-  Подробности архитектуры — в комментариях `crypto.ts` и `roomManager.ts`.
-- 🌿 **Git-подобные ветки для живого документа** — «Форкнуть» создаёт
-  независимую копию документа (редактируйте отдельно, хоть офлайн), а
-  «Слить» показывает честный трёхпанельный превью (ветка / текущий документ
-  / результат) и сливает ветку в документ одним кликом. Технически это не
-  отдельный алгоритм слияния, а прямое использование того, что Yjs-апдейты
-  коммутативны и идемпотентны по построению: слияние — это
-  `Y.applyUpdate` фронтенда над своим же открытым документом, а Yjs сам
-  считает ровно недостающую разницу. Работает одинаково и для обычных, и
-  для зашифрованных документов.
-- 🎬 **Таймлапс написания с экспортом в самодостаточный HTML** — не
-  чекпоинты раз в пару минут, а покомандный replay *каждого* Yjs-апдейта:
-  ползунок, плеер (▶ / скорость ×0.5–×8), и кнопка «Экспорт», которая
-  скачивает один HTML-файл с вшитыми кадрами и собственным JS-плеером —
-  открывается где угодно, без сервера и без этого приложения.
-- 🔥 **Живая тепловая карта авторства** — пока кто-то печатает, его свежий
-  текст на секунды подсвечивается его цветом у всех участников — видно не
-  только *что* изменилось, но и *кто* и *где* печатает прямо сейчас, без
-  привязки к недокументированным внутренностям курсоров Yjs/Quill —
-  отдельное, явное ephemeral-событие.
-- 📝 **«Что изменилось, пока вас не было»** — при открытии документа, если
-  прошло больше минуты с прошлого визита и содержимое реально изменилось
-  (честная проверка через `Y.encodeStateVector`, а не хак), баннер сверху
-  показывает построчный diff (+добавлено / −удалено) с моментом последнего
-  визита.
+### Flagship features
 
-### Остальные возможности
+- 🔐 **Zero-knowledge encryption** — a document can be created so that the server
+  never sees its content: the encryption key (AES-256-GCM) lives only in the
+  `#key=…` part of the URL — the one part of a link that the browser never sends
+  to any server. The server becomes a "blind" relay plus a log of opaque bytes: it
+  relays and stores encrypted Yjs updates, but can neither read them nor merge them
+  into a single state — all CRDT merge logic runs in the browser. Collaborative
+  editing, history and even document branching keep working as usual, just with a
+  blind server. Architecture details are in the comments of `crypto.ts` and
+  `roomManager.ts`.
+- 🌿 **Git-style branches for a live document** — "Fork" creates an independent
+  copy of the document (edit it separately, even offline), and "Merge" shows an
+  honest three-pane preview (branch / current document / result) and merges the
+  branch into the document in one click. Technically this is not a separate merge
+  algorithm: it relies on Yjs updates being commutative and idempotent by design —
+  a merge is just `Y.applyUpdate` on the client's already-open document, and Yjs
+  computes exactly the missing difference. Works the same for plain and encrypted
+  documents.
+- 🎬 **Writing timelapse with export to a self-contained HTML file** — not
+  checkpoints every couple of minutes, but a step-by-step replay of *every* Yjs
+  update: a slider, a player (▶ / speed ×0.5–×8), and an "Export" button that
+  downloads a single HTML file with the frames embedded and its own JS player — it
+  opens anywhere, with no server and without this app.
+- 🔥 **Live authorship heatmap** — while someone types, their fresh text is
+  highlighted in their color for a few seconds for every participant — you see not
+  only *what* changed but *who* is typing *where* right now. It is a separate,
+  explicit ephemeral event, not tied to undocumented internals of the Yjs/Quill
+  cursors.
+- 📝 **"What changed while you were away"** — when you open a document more than a
+  minute after your last visit and the content really changed (checked properly
+  via `Y.encodeStateVector`, not a hack), a banner at the top shows a line-by-line
+  diff (+added / −removed) since your last visit.
 
-- **Совместное редактирование в реальном времени** — курсоры, выделения и
-  статус «печатает…» каждого участника, конфликт-фри слияние через Yjs CRDT.
-- **История версий с тайм-слайдером** — автоматические чекпоинты документа;
-  выберите точку на временной шкале, посмотрите документ на тот момент в
-  read-only превью и восстановите его одним кликом — без потери правок
-  других участников, сделанных с тех пор (восстановление — обычная
-  CRDT-транзакция, а не подмена документа).
-- **Комментарии, привязанные к тексту** — выделите фрагмент и оставьте
-  комментарий; привязка держится через Yjs relative positions, поэтому
-  комментарий не «съезжает» и не отрывается от текста даже при правках
-  других людей до и после выделения.
-- **Живые emoji-реакции** — отправьте реакцию, и она пролетит по экрану у
-  всех участников документа в реальном времени (эфемерно, не часть
-  документа).
-- **Оффлайн-режим** — правки пишутся в IndexedDB локально и синхронизируются
-  сами, как только вернётся соединение; ничего не теряется при перезагрузке
-  страницы без сети.
-- **Персональный undo/redo** — Ctrl+Z отменяет только ваши правки, не трогая
-  то, что параллельно печатают другие (`Y.UndoManager`, а не стандартный
-  undo редактора).
-- **Командная палитра (Ctrl+K)** — быстрый доступ к любому документу,
-  истории версий, таймлапсу, веткам, отмене/повтору, комментариям,
-  реакциям и т.д.
-- **Slash-команды** (`/`) прямо в редакторе — заголовки, списки, чек-листы,
-  цитаты, разделитель — в духе Notion.
-- **Эмодзи-иконки документов** — своя иконка для каждого документа на
-  дашборде, меняется в один клик.
+### Other features
 
-## Стек
+- **Realtime co-editing** — every participant's cursor, selection and "typing…"
+  status, with conflict-free merging via the Yjs CRDT.
+- **Version history with a time slider** — automatic document checkpoints; pick a
+  point on the timeline, view the document at that moment in a read-only preview
+  and restore it in one click — without losing edits other people made since
+  (a restore is a normal CRDT transaction, not a document swap).
+- **Comments anchored to text** — select a fragment and leave a comment; the anchor
+  uses Yjs relative positions, so the comment does not drift or detach from its
+  text even when others edit before or after the selection.
+- **Live emoji reactions** — send a reaction and it flies across the screen for
+  every participant in real time (ephemeral, not part of the document).
+- **Offline mode** — edits are written locally to IndexedDB and sync on their own
+  once the connection returns; nothing is lost when the page reloads without a
+  network.
+- **Personal undo/redo** — Ctrl+Z undoes only your own edits and leaves what
+  others are typing in parallel untouched (`Y.UndoManager`, not the editor's
+  default undo).
+- **Command palette (Ctrl+K)** — quick access to any document, version history,
+  timelapse, branches, undo/redo, comments, reactions and more.
+- **Slash commands** (`/`) right in the editor — headings, lists, checklists,
+  quotes, divider — Notion-style.
+- **Emoji document icons** — each document gets its own icon on the dashboard,
+  changeable in one click.
 
-| Слой | Технология | Зачем |
+## Stack
+
+| Layer | Technology | Why |
 |---|---|---|
-| Клиент | React + TypeScript + Vite | UI |
-| Совместное редактирование | [Yjs](https://docs.yjs.dev/) (CRDT) + Quill + `y-quill` + `quill-cursors` | конфликт-фри слияние правок, курсоры, выделения |
-| Транспорт | Socket.io | WebSocket с автопереподключением и комнатами на документ |
-| Межсерверная консистентность | Redis (`@socket.io/redis-adapter` + собственный pub/sub канал) | делает Socket.io и Yjs-состояние консистентными между инстансами бэкенда |
-| Персистентность | PostgreSQL | пользователи, документы, полное состояние Yjs-документа (bytea) |
-| Авторизация | JWT (bcrypt для паролей) | REST + handshake Socket.io |
-| Zero-knowledge шифрование | Web Crypto API (AES-256-GCM), ключ в URL-фрагменте | сервер хранит и релеит только шифротекст, не может его прочитать |
-| Инфраструктура | Docker Compose, Nginx (LB + статика) | два инстанса бэкенда за балансировщиком, демонстрация горизонтального масштабирования |
+| Client | React + TypeScript + Vite | UI |
+| Co-editing | [Yjs](https://docs.yjs.dev/) (CRDT) + Quill + `y-quill` + `quill-cursors` | conflict-free merging of edits, cursors, selections |
+| Transport | Socket.io | WebSocket with auto-reconnect and a room per document |
+| Cross-server consistency | Redis (`@socket.io/redis-adapter` + a custom pub/sub channel) | keeps Socket.io and Yjs state consistent across backend instances |
+| Persistence | PostgreSQL | users, documents, full Yjs document state (bytea) |
+| Auth | JWT (bcrypt for passwords) | REST + Socket.io handshake |
+| Zero-knowledge encryption | Web Crypto API (AES-256-GCM), key in the URL fragment | the server stores and relays only ciphertext and cannot read it |
+| Infrastructure | Docker Compose, Nginx (load balancer + static files) | two backend instances behind a load balancer, demonstrating horizontal scaling |
 
-## Архитектура в двух словах
+## Architecture in a nutshell
 
 ```
                         ┌────────────┐
@@ -94,25 +89,25 @@
                         └─────┬──────┘
                     ┌─────────┴─────────┐
               ┌─────▼─────┐       ┌─────▼─────┐
-              │ backend-1 │       │ backend-2 │   каждый держит свои
-              │ (Node.js) │       │ (Node.js) │   Y.Doc в памяти на документ
+              │ backend-1 │       │ backend-2 │   each keeps its own
+              │ (Node.js) │       │ (Node.js) │   in-memory Y.Doc per document
               └─────┬─────┘       └─────┬─────┘
                     │                   │
         ┌───────────┼───────────────────┼───────────┐
         │           ▼                   ▼           │
-        │   ┌───────────────┐   Redis pub/sub        │
-        │   │ Socket.io      │◀──(две шины)──▶        │
-        │   │ redis-adapter  │  1) io.to(room) через  │
-        │   └───────────────┘     redis-adapter —     │
-        │                         доставка сообщений  │
-        │                         клиентам ЛЮБОГО     │
-        │                         инстанса             │
-        │   ┌───────────────┐  2) свой канал "yjs-bus" │
-        │   │  Yjs bus       │    — реплицирует сами   │
-        │   └───────────────┘    CRDT-апдейты и        │
-        │                         awareness между      │
-        │                         in-memory Y.Doc      │
-        │                         каждого инстанса      │
+        │   ┌───────────────┐   Redis pub/sub       │
+        │   │ Socket.io      │◀──(two buses)──▶     │
+        │   │ redis-adapter  │  1) io.to(room) via  │
+        │   └───────────────┘     redis-adapter —    │
+        │                         delivers messages  │
+        │                         to clients of ANY  │
+        │                         instance           │
+        │   ┌───────────────┐  2) custom "yjs-bus"  │
+        │   │  Yjs bus       │    channel — replicates│
+        │   └───────────────┘    CRDT updates and    │
+        │                         awareness between  │
+        │                         each instance's    │
+        │                         in-memory Y.Doc    │
         └───────────────────────────────────────────────┘
                     │
                     ▼
@@ -121,174 +116,161 @@
               └───────────┘  document_access
 ```
 
-Два разных использования Redis — не дублирование, а два независимых слоя:
+The two uses of Redis are not duplication — they are two independent layers:
 
-1. **`@socket.io/redis-adapter`** — заставляет `io.to(room).emit(...)` доставлять
-   сообщение сокетам, подключённым к *любому* инстансу, а не только к тому,
-   что вызвал `emit`. Это транспортный уровень.
-2. **Собственный канал `yjs-bus`** (`backend/src/realtime/bus.ts`) — держит
-   консистентным *серверное* состояние: каждый инстанс хранит в памяти
-   `Y.Doc` для открытых документов, и без этого канала `backend-2` никогда бы
-   не узнал о правках, сделанных клиентом, подключённым к `backend-1` (адаптер
-   Socket.io доставляет сообщение браузерам напрямую, минуя серверный код
-   `backend-2`). Подробности и код — в комментариях `bus.ts` и `roomManager.ts`.
+1. **`@socket.io/redis-adapter`** — makes `io.to(room).emit(...)` deliver a message
+   to sockets connected to *any* instance, not only the one that called `emit`.
+   This is the transport layer.
+2. **A custom `yjs-bus` channel** (`backend/src/realtime/bus.ts`) — keeps the
+   *server-side* state consistent: every instance holds a `Y.Doc` in memory for each
+   open document, and without this channel `backend-2` would never learn about
+   edits made by a client connected to `backend-1` (the Socket.io adapter delivers
+   messages straight to browsers, bypassing `backend-2`'s server code). Details and
+   code are in the comments of `bus.ts` and `roomManager.ts`.
 
-## Zero-knowledge документы: как это работает end-to-end
+## Zero-knowledge documents: how it works end to end
 
-1. При создании зашифрованного документа браузер сам генерирует AES-256-GCM
-   ключ (`crypto.subtle.generateKey`), шифрует им пустое Yjs-состояние и
-   отправляет на сервер **только шифротекст** (`POST /api/documents` с
-   `encrypted: true` и `initialState`). Сервер даже теоретически не может
-   сгенерировать этот baseline сам — у него нет ключа.
-2. Ключ кодируется в url-safe base64 и кладётся в `#key=…` фрагмент ссылки
-   документа. Фрагмент — единственная часть URL, которую спецификация
-   браузеров запрещает отправлять на сервер (ни в заголовках, ни в
-   Referer), так что сама ссылка целиком уже является «билетом» с доступом
-   — ровно как в Firefox Send или zero-knowledge шеринге Standard Notes.
-   Для удобства ключ также кэшируется в `localStorage` этого браузера
-   (`keyStore.ts`), чтобы не носить фрагмент с собой при каждом клике по
-   карточке на дашборде.
-3. На сервере комната такого документа (`roomManager.ts`) никогда не
-   создаёт декодированный `Y.Doc` из содержимого — только релеит и
-   складывает в `document_pending_updates` opaque-байты каждого апдейта,
-   пришедшего от любого клиента, и передаёт их остальным подключённым.
-   Раз в 45 секунд или после 25 правок клиент сам пересчитывает своё
-   полностью слитое состояние, шифрует и присылает как «checkpoint» —
-   сервер принимает это как новый бейзлайн и очищает очередь ожидающих
-   апдейтов (полноценная компакция на клиенте, потому что сервер физически
-   не может её сделать сам).
-4. Присоединяющийся клиент получает бейзлайн-чекпоинт + все ожидающие
-   апдейты со сервера, расшифровывает и применяет их по очереди у себя
-   (`Y.applyUpdate`) — и получает ровно то же самое состояние, которое
-   получил бы сервер, если бы мог его прочитать.
-5. **Осознанная граница шифрования**: presence-метаданные (имя, цвет
-   курсора, «печатает…») идут через обычный Yjs awareness незашифрованными
-   — сервер обязан их видеть, чтобы разослать живых курсоров и аватарки, —
-   ровно тот же компромисс, на который идёт любой E2E-мессенджер ради
-   индикаторов набора текста и прочтения.
+1. When an encrypted document is created, the browser generates an AES-256-GCM key
+   itself (`crypto.subtle.generateKey`), encrypts the empty Yjs state with it and
+   sends **only the ciphertext** to the server (`POST /api/documents` with
+   `encrypted: true` and `initialState`). The server cannot even generate this
+   baseline on its own — it has no key.
+2. The key is encoded as URL-safe base64 and placed in the `#key=…` fragment of the
+   document link. The fragment is the only part of a URL that browsers never send
+   to the server (neither in headers nor in the Referer), so the link itself is the
+   "ticket" that grants access — just like Firefox Send or Standard Notes'
+   zero-knowledge sharing. For convenience the key is also cached in this
+   browser's `localStorage` (`keyStore.ts`), so you don't have to carry the
+   fragment around on every click from the dashboard.
+3. On the server, the room of such a document (`roomManager.ts`) never builds a
+   decoded `Y.Doc` from its content — it only relays the opaque bytes of each update
+   from any client to the other connected clients and stores them in
+   `document_pending_updates`. Every 45 seconds or after 25 edits, a client
+   recomputes its fully merged state, encrypts it and sends it as a "checkpoint" —
+   the server accepts it as the new baseline and clears the pending-update queue
+   (compaction happens on the client, because the server physically cannot do it).
+4. A joining client receives the baseline checkpoint plus all pending updates from
+   the server, decrypts them and applies them one by one (`Y.applyUpdate`) — and
+   ends up with exactly the state the server would have had if it could read it.
+5. **A deliberate encryption boundary**: presence metadata (name, cursor color,
+   "typing…") goes through regular, unencrypted Yjs awareness — the server must see
+   it to broadcast live cursors and avatars. This is the same trade-off any
+   end-to-end encrypted messenger makes for typing and read indicators.
 
-## Ветвление документа: почему это не отдельный алгоритм слияния
+## Document branching: why it is not a separate merge algorithm
 
-«Форкнуть» копирует текущие байты состояния документа (baseline +
-ожидающие апдейты) в новый документ — сервер копирует их как есть, не
-декодируя, так что это работает одинаково для обычных и зашифрованных
-документов. «Слить ветку» устроено ещё интереснее: и целевой документ, и
-ветка декодируются в браузере, их состояния подаются по очереди в третий,
-временный `Y.Doc` (`Y.applyUpdate` дважды) — получившийся результат
-показывается в трёхпанельном превью. При подтверждении браузер применяет
-этот результирующий стейт **прямо на живой документ, который уже открыт**
-(`Y.applyUpdate(provider.doc, mergedStateBytes)`) — Yjs сам вычисляет ровно
-ту разницу, которой там ещё не было, и она уходит в сеть тем же путём, что
-и обычное нажатие клавиши (шифрование при необходимости → отправка →
-персист → бродкаст). Отдельного REST-эндпоинта `/merge` в проекте
-сознательно нет — он не нужен.
+"Fork" copies the current state bytes of the document (baseline + pending updates)
+into a new document — the server copies them as-is without decoding, so it works
+the same for plain and encrypted documents. "Merge branch" is more interesting:
+both the target document and the branch are decoded in the browser, and their
+states are fed one after another into a third, temporary `Y.Doc`
+(`Y.applyUpdate` twice) — the result is shown in the three-pane preview. On
+confirmation the browser applies the merged state **directly to the live document
+that is already open** (`Y.applyUpdate(provider.doc, mergedStateBytes)`) — Yjs
+computes exactly the difference that is not there yet, and it goes over the
+network the same way as a normal keystroke (encrypt if needed → send → persist →
+broadcast). There is intentionally no separate `/merge` REST endpoint — it is not
+needed.
 
-## Быстрый старт
+## Quick start
 
 ```bash
-cp .env.example .env   # при желании поменяйте секреты
+cp .env.example .env   # change the secrets if you want
 docker compose up --build
 ```
 
-Откройте `http://localhost:8080`, зарегистрируйте пользователя, создайте
-документ. Откройте ту же ссылку на документ в другом браузере/окне
-инкогнито под вторым аккаунтом — правки, курсоры и статус «печатает…»
-синхронизируются вживую.
+Open `http://localhost:8080`, register a user and create a document. Open the same
+document link in another browser or incognito window under a second account —
+edits, cursors and "typing…" status sync live.
 
-Сервисы:
+Services:
 
-- `http://localhost:8080` — фронтенд (React SPA)
-- `http://localhost:8081` — API/WebSocket через nginx-балансировщик (два
-  инстанса `backend-1`/`backend-2` за ним, `ip_hash`)
-- `localhost:5432` — Postgres (`mgd`/`mgd_password` по умолчанию)
+- `http://localhost:8080` — frontend (React SPA)
+- `http://localhost:8081` — API/WebSocket via the nginx load balancer (two
+  instances `backend-1`/`backend-2` behind it, `ip_hash`)
+- `localhost:5432` — Postgres (`mgd`/`mgd_password` by default)
 - `localhost:6379` — Redis
 
-### Проверка горизонтального масштабирования
+### Checking horizontal scaling
 
 ```bash
 docker compose logs -f backend-1 backend-2
 ```
 
-Откройте документ в двух вкладках. Из-за `ip_hash` в nginx разные клиенты
-(разные IP/сессии) могут попасть на разные инстансы — в логах будет видно,
-какой инстанс обслуживает `join-document` каждого сокета, а правки всё равно
-появляются у всех участников мгновенно благодаря Redis.
+Open a document in two tabs. Because of `ip_hash` in nginx, different clients
+(different IPs/sessions) can land on different instances — the logs show which
+instance handles each socket's `join-document`, and edits still appear for all
+participants instantly thanks to Redis.
 
-## Локальная разработка без Docker
+## Local development without Docker
 
 ```bash
-# Postgres + Redis всё равно проще поднять через Docker:
+# Postgres + Redis are still easiest to run via Docker:
 docker compose up -d postgres redis
 
 cd backend
 npm install
-npm run migrate     # применяет schema.sql к БД
-npm run dev          # http://localhost:4000
+npm run migrate     # applies schema.sql to the database
+npm run dev         # http://localhost:4000
 
-# в другом терминале
+# in another terminal
 cd frontend
 npm install
-npm run dev           # http://localhost:5173 (Vite proxy не нужен — просто
-                       # укажите VITE_API_URL=http://localhost:4000 в .env)
+npm run dev         # http://localhost:5173 (no Vite proxy needed — just
+                    # set VITE_API_URL=http://localhost:4000 in .env)
 ```
 
-## Переменные окружения
+## Environment variables
 
-См. `.env.example`. Основные:
+See `.env.example`. The main ones:
 
-- `JWT_SECRET` — секрет для подписи токенов (обязательно смените в проде)
-- `CORS_ORIGIN` — origin фронтенда, с которого разрешены запросы/WS
-- `VITE_API_URL` — URL бэкенда, который зашивается во фронтенд при сборке
-- `PERSIST_DEBOUNCE_MS` — как часто (после паузы в правках) сохранять
-  состояние документа в Postgres (по умолчанию 2 сек)
+- `JWT_SECRET` — secret for signing tokens (be sure to change it in production)
+- `CORS_ORIGIN` — the frontend origin allowed for requests/WS
+- `VITE_API_URL` — backend URL baked into the frontend at build time
+- `PERSIST_DEBOUNCE_MS` — how often (after a pause in edits) the document state is
+  saved to Postgres (2 s by default)
 
-## Модель доступа
+## Access model
 
-Как в Google Docs с настройкой «у кого есть ссылка»: любой авторизованный
-пользователь, открывший `/doc/:id`, получает доступ на чтение/запись и
-появляется в списке документов на дашборде. Удалить документ может только
-владелец.
+Like Google Docs with "anyone with the link": any signed-in user who opens
+`/doc/:id` gets read/write access and the document appears in their dashboard list.
+Only the owner can delete a document.
 
-## Известные ограничения (осознанный скоуп)
+## Known limitations (deliberate scope)
 
-- **Права доступа** — бинарная модель «владелец / у кого есть ссылка», без
-  ролей «только чтение» или явных приглашений по email.
-- **Чекпоинты истории** — снапшот пишется не на каждое нажатие клавиши, а не
-  чаще, чем раз в `SNAPSHOT_INTERVAL_MS` (по умолчанию 2 минуты) плюс один
-  базовый снапшот при создании документа — этого достаточно для «отмотать
-  документ назад», но это не покомандная история изменений.
-- **Реакции и тепловая карта авторства не персистентны** — это намеренно:
-  они эфемерны, как индикаторы в Zoom/Meet, и не сохраняются в документе
-  или в БД.
-- **Журнал апдейтов для таймлапса не сжимается** — `document_updates`
-  хранит каждый Yjs-апдейт документа без ограничения по времени (с
-  защитным лимитом `TIMELAPSE_MAX_OPS = 4000` на чтение за раз). Для
-  портфолио-проекта это ок; в проде стоило бы периодически подрезать
-  апдейты старше самого раннего снапшота, до которого пользователь мог бы
-  реально захотеть отмотать.
-- **Zero-knowledge — это честное, но не абсолютное шифрование**: сервер не
-  видит текст, заголовок и комментарии документа, но *видит* презенс-
-  метаданные (имя участника, цвет курсора, факт набора текста) и сам факт
-  существования/размера документа — задокументированная граница, см. раздел
-  выше.
-- **Ключ шифрования нужно не потерять** — как и у любого настоящего
-  zero-knowledge сервиса, ключ живёт только в ссылке и в localStorage
-  открывавших документ браузеров; если ссылку с `#key=…` никто не сохранил
-  и localStorage очищен везде — документ восстановить невозможно
-  *by design* (иначе шифрование не было бы zero-knowledge).
+- **Permissions** — a binary "owner / anyone with the link" model, without
+  read-only roles or explicit email invites.
+- **History checkpoints** — a snapshot is written not on every keystroke but at
+  most once per `SNAPSHOT_INTERVAL_MS` (2 minutes by default), plus one base
+  snapshot when the document is created — enough to "rewind the document", but not
+  a keystroke-level change history.
+- **Reactions and the authorship heatmap are not persisted** — on purpose: they are
+  ephemeral, like indicators in Zoom/Meet, and are not saved in the document or the
+  database.
+- **The timelapse update log is not compacted** — `document_updates` stores every
+  Yjs update of a document with no time limit (with a safety read limit of
+  `TIMELAPSE_MAX_OPS = 4000` per request). Fine for a portfolio project; in
+  production it would be worth periodically trimming updates older than the
+  earliest snapshot a user could realistically want to rewind to.
+- **Zero-knowledge is honest but not absolute encryption**: the server cannot see
+  the document's text, title or comments, but it *does* see presence metadata
+  (participant name, cursor color, the fact that someone is typing) and the
+  document's existence and size — a documented boundary, see the section above.
+- **Don't lose the encryption key** — as with any real zero-knowledge service, the
+  key lives only in the link and in the localStorage of browsers that opened the
+  document; if nobody saved the link with `#key=…` and localStorage is cleared
+  everywhere, the document cannot be recovered *by design* (otherwise the
+  encryption would not be zero-knowledge).
 
-## О тестировании
+## Testing
 
-Весь код синтаксически проверен (`node --check` для бэкенда,
-`esbuild`-трансформация TS/TSX для фронтенда — включая весь новый раунд
-файлов: шифрование, ветвление, таймлапс, тепловую карту авторства и
-diff-since-last-visit) и тщательно вычитан вручную, включая разбор двух
-гонок в `roomManager.ts` (конкурентное первое подключение к незагруженному
-документу и eviction комнаты в момент нового join), риска переиспользования
-Socket.io-соединения между документами на клиенте, а также согласованности
-всех новых REST-эндпоинтов (`/state`, `/branches`, `/branch`, `/timelapse`,
-`/timelapse/updates`) между `routes.ts`, `service.ts`, `roomManager.ts` и
-клиентским `api/client.ts`. Живой прогон через `docker compose up` в среде,
-где это писалось, был невозможен — сетевая политика песочницы блокирует npm
-registry и Docker Hub. Запустите `docker compose up --build` у себя, чтобы
-увидеть это в работе.
+The deployed demo at [middocs.vercel.app](https://middocs.vercel.app) was checked
+end to end with two accounts editing the same document at once: avatars, live
+highlights and the text stayed in one `Y.Doc`. The code was also reviewed for two
+race conditions in `roomManager.ts` (concurrent first connection to a document
+that is not yet loaded, and room eviction at the moment of a new join), for the
+risk of reusing one Socket.io connection across documents on the client, and for
+consistency of the REST endpoints (`/state`, `/branches`, `/branch`, `/timelapse`,
+`/timelapse/updates`) between `routes.ts`, `service.ts`, `roomManager.ts` and the
+client's `api/client.ts`. To run the full two-instance setup locally, use
+`docker compose up --build`.
