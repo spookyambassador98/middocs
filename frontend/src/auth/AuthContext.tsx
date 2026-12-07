@@ -7,6 +7,8 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name: string) => Promise<void>;
+  /** Signs in as a throwaway guest and returns the prefilled demo document id. */
+  loginAsGuest: () => Promise<string>;
   logout: () => void;
 }
 
@@ -69,11 +71,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persist]
   );
 
+  const loginAsGuest = useCallback(async () => {
+    const { documentId, ...result } = await api.guest();
+    persist(result);
+    return documentId;
+  }, [persist]);
+
   const logout = useCallback(() => persist(null), [persist]);
 
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout }),
-    [user, token, loading, login, register, logout]
+    () => ({ user, token, loading, login, register, loginAsGuest, logout }),
+    [user, token, loading, login, register, loginAsGuest, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

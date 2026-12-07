@@ -97,6 +97,11 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
+  guest: () =>
+    request<{ token: string; user: ApiUser; documentId: string }>("/api/auth/guest", {
+      method: "POST",
+    }),
+
   me: () => request<{ user: ApiUser }>("/api/auth/me"),
 
   listDocuments: () => request<{ documents: ApiDocument[] }>("/api/documents"),

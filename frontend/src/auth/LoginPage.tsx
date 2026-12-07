@@ -4,7 +4,7 @@ import { useAuth } from "./AuthContext";
 import { ApiError } from "../api/client";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginAsGuest } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,6 +25,18 @@ export default function LoginPage() {
     }
   }
 
+  async function handleGuest() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const documentId = await loginAsGuest();
+      navigate(`/doc/${documentId}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not open the demo. Try again.");
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="auth-shell">
       <div className="auth-card">
@@ -36,6 +48,11 @@ export default function LoginPage() {
         <p className="subtitle">Sign in to keep writing with your team.</p>
 
         {error && <div className="form-error">{error}</div>}
+
+        <button className="btn btn-primary" type="button" onClick={handleGuest} disabled={submitting}>
+          {submitting ? "Opening…" : "Try the live demo, no sign-up"}
+        </button>
+        <div className="auth-divider">or sign in</div>
 
         <form onSubmit={handleSubmit}>
           <div className="field">
@@ -62,7 +79,7 @@ export default function LoginPage() {
               placeholder="••••••••"
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={submitting}>
+          <button className="btn btn-ghost" type="submit" disabled={submitting}>
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>

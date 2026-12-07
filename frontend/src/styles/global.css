@@ -211,6 +211,26 @@ a { color: var(--accent); }
 .auth-switch a { font-weight: 700; text-decoration: none; }
 .auth-switch a:hover { text-decoration: underline; }
 
+.auth-card form .btn-ghost { width: 100%; }
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 /* ---------- Dashboard ---------- */
 
 .app-shell { min-height: 100%; }
