@@ -92,6 +92,75 @@ function mergeState(stateB64, updateB64) {
   return next;
 }
 
+// Prefilled document every guest gets as their own copy, so a recruiter lands
+// on something to read and edit instead of an empty list.
+const DEMO_TITLE = "Product spec: Live Vote (demo)";
+const DEMO_DELTA = [
+  { insert: "Product spec: Live Vote" },
+  { insert: "\n", attributes: { header: 1 } },
+  { insert: "This is a live Middocs document. Open it in a second tab or send the link to a colleague and you will see each other's cursors and edits in real time.\n" },
+  { insert: "Goal" },
+  { insert: "\n", attributes: { header: 2 } },
+  { insert: "Let viewers vote on the next challenge while a video premieres, with results on screen within a second.\n" },
+  { insert: "What to try" },
+  { insert: "\n", attributes: { header: 2 } },
+  { insert: "Type anywhere: changes merge through a CRDT (Yjs), so nothing is lost when two people edit the same line." },
+  { insert: "\n", attributes: { list: "bullet" } },
+  { insert: "Select text and leave a comment." },
+  { insert: "\n", attributes: { list: "bullet" } },
+  { insert: "Create a branch, change it, then merge it back." },
+  { insert: "\n", attributes: { list: "bullet" } },
+  { insert: "Open questions" },
+  { insert: "\n", attributes: { header: 2 } },
+  { insert: "How many concurrent voters should one room hold?" },
+  { insert: "\n", attributes: { list: "ordered" } },
+  { insert: "Do we show live counts or only the winner?" },
+  { insert: "\n", attributes: { list: "ordered" } },
+];
+const GUEST_TTL_MS = 24 * 60 * 60 * 1000;
+function demoState() {
+  const doc = new Y.Doc();
+  doc.getText("quill").applyDelta(DEMO_DELTA);
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return Buffer.from(update).toString("base64");
+}
+async function createGuest() {
+  const suffix = randomBytes(3).toString("hex");
+  const user = {
+    id: crypto.randomUUID(),
+    email: `guest-${suffix}@guest.middocs`,
+    passwordHash: "",
+    name: `Guest ${suffix.slice(0, 4).toUpperCase()}`,
+    color: pickColor(suffix),
+    guest: true,
+    createdAt: nowIso(),
+  };
+  const doc = {
+    id: crypto.randomUUID(), title: DEMO_TITLE, icon: "🎬", ownerId: user.id,
+    encrypted: false, forkedFrom: null, state: demoState(), createdAt: nowIso(), updatedAt: nowIso(),
+  };
+  await updateDb((db) => {
+    // Drop guests (and the documents they own) after a day so the store stays small.
+    const cutoff = Date.now() - GUEST_TTL_MS;
+    const stale = new Set(db.users.filter((u) => u.guest && Date.parse(u.createdAt) < cutoff).map((u) => u.id));
+    if (stale.size) {
+      const gone = new Set(db.documents.filter((d) => stale.has(d.ownerId)).map((d) => d.id));
+      db.users = db.users.filter((u) => !stale.has(u.id));
+      db.documents = db.documents.filter((d) => !gone.has(d.id));
+      db.access = db.access.filter((a) => !stale.has(a.userId) && !gone.has(a.documentId));
+      db.pending = db.pending.filter((p) => !gone.has(p.documentId));
+      db.awareness = db.awareness.filter((a) => !gone.has(a.documentId));
+      db.signals = db.signals.filter((x) => !gone.has(x.documentId));
+    }
+    db.users.push(user);
+    db.documents.push(doc);
+    remember(db, user.id, doc.id);
+    return db;
+  });
+  return { user, documentId: doc.id };
+}
+
 function token() {
   const value = (process.env.MIDDOCS_GITHUB_TOKEN || "").trim();
   if (!value) throw new Error("MIDDOCS_GITHUB_TOKEN is not set");
@@ -341,6 +410,11 @@ async function login(req, res) {
   if (!user || !(await verifyPassword(String(body.password || ""), user.passwordHash))) return fail(res, 401, "Wrong email or password");
   return send(res, 200, { token: signToken(user), user: publicUser(user) });
 }
+async function guest(req, res) {
+  if (req.method !== "POST") return fail(res, 405, "Method not allowed");
+  const { user, documentId } = await createGuest();
+  return send(res, 201, { token: signToken(user), user: publicUser(user), documentId });
+}
 async function me(req, res) {
   if (req.method !== "GET") return fail(res, 405, "Method not allowed");
   const user = requireUser(req);
@@ -447,6 +521,7 @@ export default async function handler(req, res) {
     if (path === "/api/auth/register") return await register(req, res);
     if (path === "/api/auth/login") return await login(req, res);
     if (path === "/api/auth/me") return await me(req, res);
+    if (path === "/api/auth/guest") return await guest(req, res);
     if (path === "/api/documents") return await documents(req, res);
     if (doc && !doc[2]) return await documentById(req, res);
     if (doc && doc[2] === "state") return await state(req, res);

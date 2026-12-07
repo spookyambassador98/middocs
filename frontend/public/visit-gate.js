@@ -35,7 +35,9 @@
     start: "vg-start-" + PROJECT,
     land: "vg-land-" + PROJECT,
     off: "vg-off",
+    anon: "vg-anon-" + PROJECT,
   };
+  var ANON = "Anonymous";
 
   function ls(k, v) {
     try {
@@ -238,6 +240,7 @@
     "#visit-gate button{width:100%;height:46px;margin-top:6px;border:0;border-radius:999px;background:#ecebe6;color:#0b0b0c;" +
     "font-family:inherit;font-weight:700;font-size:13px;line-height:1;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:transform .15s,opacity .15s}" +
     "#visit-gate button:hover{transform:translateY(-1px)}#visit-gate button:disabled{opacity:.35;cursor:not-allowed;transform:none}" +
+    "#visit-gate button.vg-skip{margin-top:8px;background:transparent;color:#a0a0aa;border:1px solid rgba(255,255,255,.14)}" +
     "#visit-gate .vg-foot{margin-top:14px;font-size:11px;line-height:1.45;color:#6c6c75;text-align:center}" +
     "#visit-gate .vg-err{min-height:16px;margin:-4px 0 6px;font-size:12px;color:#ff8a7a}" +
     "@keyframes vg-in{from{opacity:0}to{opacity:1}}@keyframes vg-up{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}" +
@@ -265,14 +268,15 @@
       '<form class="vg-card" novalidate>' +
       '<div class="vg-kicker">Live demo \u00b7 ' + esc(TITLE) + "</div>" +
       '<h2 id="vg-title">Who\u2019s viewing?</h2>' +
-      "<p>Tell me which company you\u2019re from and the demo opens right away.</p>" +
-      '<label><span>Company</span><input name="company" autocomplete="organization" maxlength="80" required placeholder="Acme Inc."></label>' +
+      "<p>Tell me which company you\u2019re from, or skip and go straight to the demo.</p>" +
+      '<label><span>Company <i>\u00b7 optional</i></span><input name="company" autocomplete="organization" maxlength="80" placeholder="Acme Inc."></label>' +
       '<div class="vg-row">' +
       '<label><span>Name <i>\u00b7 optional</i></span><input name="name" autocomplete="name" maxlength="80" placeholder="Jane"></label>' +
       '<label><span>Role <i>\u00b7 optional</i></span><input name="role" autocomplete="organization-title" maxlength="80" placeholder="Recruiter"></label>' +
       "</div>" +
       '<div class="vg-err" aria-live="polite"></div>' +
-      '<button type="submit" disabled>Open the demo</button>' +
+      '<button type="submit">Open the demo</button>' +
+      '<button type="button" class="vg-skip">Skip</button>' +
       '<div class="vg-foot">Used only so Rauf knows who looked. No email, no spam.</div>' +
       "</form>";
 
@@ -285,18 +289,15 @@
       var company = form.elements.namedItem("company");
       var name = form.elements.namedItem("name");
       var role = form.elements.namedItem("role");
-      var btn = form.querySelector("button");
+      var skip = form.querySelector(".vg-skip");
       var err = form.querySelector(".vg-err");
 
       company.value = ls(K.company) || "";
       name.value = ls(K.name) || "";
       role.value = ls(K.role) || "";
-      var sync = function () {
-        btn.disabled = clean(company.value).length < 2;
+      company.addEventListener("input", function () {
         err.textContent = "";
-      };
-      company.addEventListener("input", sync);
-      sync();
+      });
       setTimeout(function () {
         try {
           company.focus({ preventScroll: true });
@@ -308,19 +309,20 @@
         e.stopPropagation();
       });
 
-      form.addEventListener("submit", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var c = clean(company.value);
-        if (c.length < 2) {
-          err.textContent = "Company name is required.";
-          company.focus();
-          return;
+      var open = function (anonymous) {
+        var c = anonymous ? "" : clean(company.value);
+        identity = {
+          vid: newVid(),
+          company: c || ANON,
+          name: anonymous ? "" : clean(name.value),
+          role: anonymous ? "" : clean(role.value),
+        };
+        if (c) ls(K.company, c);
+        if (!anonymous) {
+          ls(K.name, identity.name || null);
+          ls(K.role, identity.role || null);
         }
-        identity = { vid: newVid(), company: c, name: clean(name.value), role: clean(role.value) };
-        ls(K.company, c);
-        ls(K.name, identity.name || null);
-        ls(K.role, identity.role || null);
+        ss(K.anon, c ? null : "1");
         ss(K.vid, identity.vid);
         ss(K.start, String(Date.now()));
         ss(K.land, hrefNoHash());
@@ -333,6 +335,17 @@
           style.remove();
         }, 260);
         startTracking(true);
+      };
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        open(false);
+      });
+      skip.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        open(true);
       });
     };
 
@@ -342,7 +355,7 @@
 
   // Уже прошёл гейт в этой вкладке — просто продолжаем трекать.
   var existing = ss(K.vid);
-  var savedCompany = ls(K.company);
+  var savedCompany = ss(K.anon) === "1" ? ANON : ls(K.company);
   if (existing && savedCompany) {
     identity = { vid: existing, company: savedCompany, name: ls(K.name) || "", role: ls(K.role) || "" };
     startTracking(false);
