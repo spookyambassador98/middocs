@@ -274,3 +274,7 @@ consistency of the REST endpoints (`/state`, `/branches`, `/branch`, `/timelapse
 `/timelapse/updates`) between `routes.ts`, `service.ts`, `roomManager.ts` and the
 client's `api/client.ts`. To run the full two-instance setup locally, use
 `docker compose up --build`.
+
+## Deployment
+
+The frontend deploys to Vercel from `frontend/` on every push to `master`.
